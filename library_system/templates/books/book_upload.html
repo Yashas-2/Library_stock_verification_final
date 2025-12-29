@@ -1,0 +1,326 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Upload Books{% endblock %}
+{% block page_title %}Upload Master Catalog{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-upload me-2"></i> Upload Books from Excel/CSV
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- Instructions -->
+                <div class="alert alert-info">
+                    <h6><i class="fas fa-info-circle me-2"></i> Upload Instructions:</h6>
+                    <ul class="mb-0">
+                        <li>File must be in Excel (.xlsx, .xls), CSV (.csv), JSON (.json), or XML (.xml) format</li>
+                        <li>Required columns/fields: <strong>Accession Number</strong> and <strong>Title</strong></li>
+                        <li>Optional columns/fields: Authors, Publisher, Year, ISBN, Edition, Pages, Price, Location</li>
+                        <li>First row should contain column headers for Excel/CSV. JSON/XML should follow the provided sample structure.</li>
+                        <li>Existing books with same accession number will be updated</li>
+                    </ul>
+                    <p class="card-text">For detailed instructions on file formats and required fields, please refer to our <a href="{% static 'docs/FORMAT_SPECIFICATION.md' %}" target="_blank">format specification documentation</a>.</p>
+                </div>
+                
+                <!-- Sample Template Download -->
+                <div class="alert alert-success">
+                    <i class="fas fa-download me-2"></i> Download Sample Templates:
+                    <a href="#" class="alert-link ms-2" id="downloadCsvTemplate">CSV</a> |
+                    <a href="#" class="alert-link ms-2" id="downloadJsonTemplate">JSON</a> |
+                    <a href="#" class="alert-link ms-2" id="downloadXmlTemplate">XML</a>
+                </div>
+                
+                <!-- Upload Form -->
+                <form method="post" enctype="multipart/form-data" id="uploadForm">
+                    {% csrf_token %}
+                    
+                    <div class="mb-4">
+                        <label for="{{ form.file.id_for_label }}" class="form-label">
+                            <i class="fas fa-file-excel me-2"></i> Select File
+                        </label>
+                        <input type="file" 
+                               name="{{ form.file.name }}" 
+                               id="{{ form.file.id_for_label }}"
+                               class="form-control form-control-lg {% if form.file.errors %}is-invalid{% endif %}"
+                               accept=".xlsx,.xls,.csv,.json,.xml"
+                               required>
+                        {% if form.file.errors %}
+                        <div class="invalid-feedback">{{ form.file.errors.0 }}</div>
+                        {% endif %}
+                        <div class="form-text">
+                            Maximum file size: 10MB
+                        </div>
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label for="{{ form.notes.id_for_label }}" class="form-label">
+                            Notes (Optional)
+                        </label>
+                        {{ form.notes }}
+                        {% if form.notes.errors %}
+                        <div class="invalid-feedback">{{ form.notes.errors.0 }}</div>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Selected File Preview -->
+                    <div id="filePreview" class="file-preview mb-4" style="display: none;">
+                        <h6>Selected File:</h6>
+                        <div class="file-info">
+                            <i class="fas fa-file-excel text-success"></i>
+                            <span id="fileName"></span>
+                            <span id="fileSize" class="text-muted"></span>
+                        </div>
+                    </div>
+                    
+                    <!-- Data Preview Section -->
+                    <div id="dataPreview" class="card mt-4" style="display: none;">
+                        <div class="card-header">
+                            <h6 class="mb-0"><i class="fas fa-eye me-2"></i> Data Preview</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-striped table-hover">
+                                    <thead>
+                                        <tr id="previewHeader"></tr>
+                                    </thead>
+                                    <tbody id="previewBody"></tbody>
+                                </table>
+                            </div>
+                            <p class="text-muted mt-3">Showing first 10 rows of data.</p>
+                        </div>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                            <i class="fas fa-cloud-upload-alt me-2"></i> Upload and Process
+                        </button>
+                        <a href="{% url 'books:book_list' %}" class="btn btn-outline-secondary">
+                            <i class="fas fa-times me-2"></i> Cancel
+                        </a>
+                    </div>
+                </form>
+                
+                <!-- Progress Bar -->
+                <div id="uploadProgress" class="mt-4" style="display: none;">
+                    <h6>Processing...</h6>
+                    <div class="progress" style="height: 30px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                             role="progressbar" 
+                             style="width: 0%"
+                             id="progressBar">
+                            <span id="progressText">0%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Upload History -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h6 class="mb-0">
+                    <i class="fas fa-history me-2"></i> Recent Uploads
+                </h6>
+            </div>
+            <div class="card-body">
+                <a href="{% url 'books:upload_history' %}" class="btn btn-outline-primary">
+                    <i class="fas fa-list me-2"></i> View Upload History
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // File input change handler
+    const fileInput = document.querySelector('input[type="file"]');
+    const filePreview = document.getElementById('filePreview');
+    const fileName = document.getElementById('fileName');
+    const fileSize = document.getElementById('fileSize');
+    
+    fileInput.addEventListener('change', function(e) {
+        if (this.files.length > 0) {
+            const file = this.files[0];
+            fileName.textContent = file.name;
+            fileSize.textContent = `(${formatFileSize(file.size)})`;
+            filePreview.style.display = 'block';
+            
+            // Show data preview
+            showDataPreview(file);
+        } else {
+            filePreview.style.display = 'none';
+            document.getElementById('dataPreview').style.display = 'none';
+        }
+    });
+
+    function showDataPreview(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        fetch('{% url "books:upload_preview" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            const dataPreview = document.getElementById('dataPreview');
+            const previewHeader = document.getElementById('previewHeader');
+            const previewBody = document.getElementById('previewBody');
+
+            previewHeader.innerHTML = '';
+            previewBody.innerHTML = '';
+
+            if (data.headers && data.headers.length > 0) {
+                data.headers.forEach(header => {
+                    const th = document.createElement('th');
+                    th.textContent = header;
+                    previewHeader.appendChild(th);
+                });
+            }
+
+            if (data.data && data.data.length > 0) {
+                data.data.slice(0, 10).forEach(row => {
+                    const tr = document.createElement('tr');
+                    data.headers.forEach(header => {
+                        const td = document.createElement('td');
+                        td.textContent = row[header] || '';
+                        tr.appendChild(td);
+                    });
+                    previewBody.appendChild(tr);
+                });
+                dataPreview.style.display = 'block';
+            } else {
+                dataPreview.style.display = 'none';
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching data preview:', error);
+            document.getElementById('dataPreview').style.display = 'none';
+        });
+    }
+    
+    // Form submission
+    const form = document.getElementById('uploadForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const uploadProgress = document.getElementById('uploadProgress');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    
+    form.addEventListener('submit', function(e) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Processing...';
+        uploadProgress.style.display = 'block';
+        
+        // Simulate progress (actual progress would come from server)
+        let progress = 0;
+        const interval = setInterval(() => {
+            progress += 5;
+            if (progress >= 90) {
+                clearInterval(interval);
+            }
+            progressBar.style.width = progress + '%';
+            progressText.textContent = progress + '%';
+        }, 200);
+    });
+    
+    // Download templates
+    document.getElementById('downloadCsvTemplate').addEventListener('click', function(e) {
+        e.preventDefault();
+        const csv = `Accession Number,Title,Authors,Publisher,Year of Publication,ISBN,Edition,Pages,Price,Location
+BK001,Sample Book Title,John Doe,ABC Publishers,2024,978-1234567890,1st,250,29.99,Shelf A1`;
+        downloadFile(csv, 'book_catalog_template.csv', 'text/csv');
+    });
+
+    document.getElementById('downloadJsonTemplate').addEventListener('click', function(e) {
+        e.preventDefault();
+        const json = `[
+    {
+        "Accession Number": "BK001",
+        "Title": "Sample Book Title",
+        "Authors": "John Doe",
+        "Publisher": "ABC Publishers",
+        "Year of Publication": 2024,
+        "ISBN": "978-1234567890",
+        "Edition": "1st",
+        "Pages": 250,
+        "Price": 29.99,
+        "Location": "Shelf A1"
+    }
+]`;
+        downloadFile(json, 'book_catalog_template.json', 'application/json');
+    });
+
+    document.getElementById('downloadXmlTemplate').addEventListener('click', function(e) {
+        e.preventDefault();
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<Books>
+    <Book>
+        <AccessionNumber>BK001</AccessionNumber>
+        <Title>Sample Book Title</Title>
+        <Authors>John Doe</Authors>
+        <Publisher>ABC Publishers</Publisher>
+        <YearOfPublication>2024</YearOfPublication>
+        <ISBN>978-1234567890</ISBN>
+        <Edition>1st</Edition>
+        <Pages>250</Pages>
+        <Price>29.99</Price>
+        <Location>Shelf A1</Location>
+    </Book>
+</Books>`;
+        downloadFile(xml, 'book_catalog_template.xml', 'application/xml');
+    });
+
+    function downloadFile(content, filename, contentType) {
+        const blob = new Blob([content], { type: contentType });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        window.URL.revokeObjectURL(url);
+    }
+    
+    function formatFileSize(bytes) {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+    }
+});
+</script>
+
+<style>
+.file-preview {
+    background: #f9fafb;
+    padding: 20px;
+    border-radius: 10px;
+    border: 2px dashed #e5e7eb;
+}
+
+.file-info {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.file-info i {
+    font-size: 32px;
+}
+
+.file-info span {
+    font-weight: 600;
+}
+</style>
+{% endblock %}

@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ session.name }} - Session Details{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">{{ session.name }}</h1>
+        <div>
+            <a href="{% url 'verification:session_list' %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Sessions
+            </a>
+            {% if request.user.is_office %}
+            <a href="{% url 'verification:assign_faculty' session.id %}" class="btn btn-primary">
+                <i class="fas fa-user-plus"></i> Assign Faculty
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Session Info Card -->
+    <div class="row mb-4">
+        <div class="col-lg-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Session Information</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <p><strong>Status:</strong>
+                                {% if session.status == 'ACTIVE' %}
+                                    <span class="badge bg-success">Active</span>
+                                {% elif session.status == 'COMPLETED' %}
+                                    <span class="badge bg-secondary">Completed</span>
+                                {% else %}
+                                    <span class="badge bg-muted">{{ session.status }}</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Start Date:</strong> {{ session.start_date|date:"Y-m-d H:i" }}</p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Created By:</strong> {% if session.created_by %}{{ session.created_by.get_full_name }}{% else %}N/A{% endif %}</p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Created:</strong> {{ session.created_at|date:"Y-m-d H:i" }}</p>
+                        </div>
+                    </div>
+                    {% if session.description %}
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <p><strong>Description:</strong></p>
+                            <p>{{ session.description }}</p>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Total Scans</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ total_scans }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-barcode fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Valid Scans</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ valid_scans }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-check-circle fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Invalid Scans</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ invalid_scans }}</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-exclamation-triangle fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="row no-gutters align-items-center">
+                        <div class="col mr-2">
+                            <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Progress</div>
+                            <div class="h5 mb-0 font-weight-bold text-gray-800">{{ progress_percentage }}%</div>
+                        </div>
+                        <div class="col-auto">
+                            <i class="fas fa-tasks fa-2x text-gray-300"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Existing Reports -->
+    {% if session_reports %}
+    <div class="row mb-4">
+        <div class="col-lg-12">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Generated Reports</h6>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Report Title</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                    <th>Generated By</th>
+                                    <th>Date</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for report in session_reports %}
+                                <tr>
+                                    <td><strong>{{ report.title }}</strong></td>
+                                    <td><span class="badge bg-info">{{ report.get_report_type_display }}</span></td>
+                                    <td>
+                                        {% if report.status == 'DRAFT' %}
+                                        <span class="badge bg-secondary">Draft</span>
+                                        {% elif report.status == 'PENDING_APPROVAL' %}
+                                        <span class="badge bg-warning">Pending</span>
+                                        {% elif report.status == 'APPROVED' %}
+                                        <span class="badge bg-success">Approved</span>
+                                        {% else %}
+                                        <span class="badge bg-danger">Rejected</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ report.generated_by.get_full_name }}</td>
+                                    <td>{{ report.generated_at|date:"Y-m-d H:i" }}</td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <a href="{% url 'reports:report_detail' report.pk %}" 
+                                               class="btn btn-outline-primary" 
+                                               title="View Details">
+                                                <i class="fas fa-eye"></i>
+                                            </a>
+                                            {% if report.excel_file %}
+                                            <a href="{% url 'reports:download_excel' report.pk %}" 
+                                               class="btn btn-outline-success" 
+                                               title="Download Excel">
+                                                <i class="fas fa-file-excel"></i>
+                                            </a>
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Quick Actions -->
+    <div class="row">
+        <div class="col-lg-12">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Quick Actions</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <a href="{% url 'verification:scanner' %}?session={{ session.id }}" class="btn btn-primary btn-block">
+                                <i class="fas fa-barcode"></i> Start Scanning
+                            </a>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <a href="{% url 'verification:scan_log' %}?session={{ session.id }}" class="btn btn-info btn-block">
+                                <i class="fas fa-list"></i> View Scan Log
+                            </a>
+                        </div>
+                        {% if request.user.is_office %}
+                        <div class="col-md-4 mb-3">
+                            <a href="{% url 'verification:assign_faculty' session.id %}" class="btn btn-primary btn-block">
+                                <i class="fas fa-user-plus"></i> Manage Assignments
+                            </a>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <a href="{% url 'reports:generate_report' session.id %}" class="btn btn-success btn-block">
+                                <i class="fas fa-file-alt"></i> Generate Report
+                            </a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

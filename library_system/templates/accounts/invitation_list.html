@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+
+{% block title %}Invitation List{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h1 class="h3 mb-4 text-gray-800">Invitation List</h1>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Invitations</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Faculty</th>
+                            <th>Invited By</th>
+                            <th>Invited At</th>
+                            <th>Status</th>
+                            <th>Response Date</th>
+                            <th>Notes</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for invitation in invitations %}
+                        <tr>
+                            <td>{{ invitation.id }}</td>
+                            <td>{{ invitation.faculty.get_full_name }}</td>
+                            <td>{{ invitation.invited_by.get_full_name }}</td>
+                            <td>{{ invitation.invitation_date|date:"Y-m-d H:i" }}</td>
+                            <td>
+                                {% if invitation.status == 'PENDING' %}
+                                    <span class="badge bg-warning text-dark">{{ invitation.get_status_display }}</span>
+                                {% elif invitation.status == 'ACCEPTED' %}
+                                    <span class="badge bg-success">{{ invitation.get_status_display }}</span>
+                                {% else %}
+                                    <span class="badge bg-danger">{{ invitation.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td>{% if invitation.response_date %}{{ invitation.response_date|date:"Y-m-d H:i" }}{% else %}N/A{% endif %}</td>
+                            <td>{{ invitation.notes|default:"-" }}</td>
+                            <td>
+                                {% if invitation.status == 'PENDING' and request.user == invitation.faculty %}
+                                <form method="post" action="{% url 'accounts:respond_invitation' invitation.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" name="response" value="ACCEPTED" class="btn btn-success btn-sm">Accept</button>
+                                    <button type="submit" name="response" value="DECLINED" class="btn btn-danger btn-sm">Decline</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="8">No invitations available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if is_paginated %}
+            <nav aria-label="Page navigation example">
+                <ul class="pagination justify-content-center">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+                    {% endif %}
+                    <li class="page-item active"><a class="page-link" href="#">{{ page_obj.number }}</a></li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

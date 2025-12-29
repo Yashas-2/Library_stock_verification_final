@@ -1,0 +1,493 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Book Scanner{% endblock %}
+{% block page_title %}Book Scanner{% endblock %}
+
+{% block content %}
+{% if assignment %}
+<div class="scanner-container">
+    <div class="row g-4">
+        <!-- Scanner Section -->
+        <div class="col-lg-8">
+            <div class="card scanner-card">
+                <div class="card-header bg-primary text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-0"><i class="fas fa-qrcode me-2"></i> Scan Books</h5>
+                            {% if active_assignments.count > 1 %}
+                            <small>
+                                <select id="sessionSelector" class="form-select form-select-sm mt-2" style="width: 300px;">
+                                    {% for assign in active_assignments %}
+                                    <option value="{{ assign.session.id }}" {% if assign.id == assignment.id %}selected{% endif %}>
+                                        {{ assign.session.name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </small>
+                            {% endif %}
+                        </div>
+                        <a href="#" class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#excelUploadModal">
+                            <i class="fas fa-file-excel me-1"></i> Upload Excel
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Scanner Mode Selection -->
+                    <div class="scanner-mode-selection mb-4">
+                        <button class="btn btn-mode active" data-mode="barcode">
+                            <i class="fas fa-barcode"></i>
+                            <span>Barcode Scanner</span>
+                        </button>
+                        <button class="btn btn-mode" data-mode="camera">
+                            <i class="fas fa-camera"></i>
+                            <span>Camera Scan</span>
+                        </button>
+                        <button class="btn btn-mode" data-mode="manual">
+                            <i class="fas fa-keyboard"></i>
+                            <span>Manual Entry</span>
+                        </button>
+                    </div>
+                    
+                    <!-- Barcode Scanner Input -->
+                    <div class="scanner-input-section" id="barcodeSection">
+                        <div class="scan-animation">
+                            <div class="scan-line"></div>
+                            <i class="fas fa-barcode"></i>
+                        </div>
+                        <input type="text" 
+                               id="barcodeInput" 
+                               class="form-control scanner-input" 
+                               placeholder="Focus here and scan barcode..." 
+                               autofocus>
+                        <p class="text-center text-muted mt-3">
+                            <i class="fas fa-info-circle me-2"></i>
+                            Position cursor in the input field and scan the book barcode
+                        </p>
+                    </div>
+                    
+                    <!-- Camera Scanner Section -->
+                    <div class="scanner-input-section" id="cameraSection" style="display: none;">
+                        <div class="camera-container">
+                            <video id="cameraPreview" autoplay playsinline></video>
+                            <canvas id="cameraCanvas" style="display: none;"></canvas>
+                            <div class="camera-overlay">
+                                <div class="scan-frame"></div>
+                            </div>
+                        </div>
+                        <div class="camera-controls mt-3">
+                            <button class="btn btn-success" id="startCamera">
+                                <i class="fas fa-video me-2"></i> Start Camera
+                            </button>
+                            <button class="btn btn-danger" id="stopCamera" style="display: none;">
+                                <i class="fas fa-stop me-2"></i> Stop Camera
+                            </button>
+                            <button class="btn btn-primary" id="captureImage" style="display: none;">
+                                <i class="fas fa-camera me-2"></i> Capture
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Manual Entry Section -->
+                    <div class="scanner-input-section" id="manualSection" style="display: none;">
+                        <div class="manual-entry-form">
+                            <div class="form-group">
+                                <label for="manualInput">
+                                    <i class="fas fa-book me-2"></i> Enter Accession Number
+                                </label>
+                                <input type="text" 
+                                       id="manualInput" 
+                                       class="form-control form-control-lg" 
+                                       placeholder="Type accession number...">
+                            </div>
+                            <button class="btn btn-primary btn-lg w-100" id="manualSubmit">
+                                <i class="fas fa-check me-2"></i> Submit
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Scan Status -->
+                    <div class="scan-status mt-4" id="scanStatus" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Statistics & Recent Scans -->
+        <div class="col-lg-4">
+            <!-- Session Info -->
+            <div class="card mb-3">
+                <div class="card-header bg-info text-white">
+                    <h6 class="mb-0">
+                        <i class="fas fa-info-circle me-2"></i> Current Session
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <h5>{{ assignment.session.name }}</h5>
+                    <p class="text-muted mb-0">{{ assignment.session.description }}</p>
+                </div>
+            </div>
+            
+            <!-- Today's Stats -->
+            <div class="card mb-3">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-chart-bar me-2"></i> Today's Progress
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="progress-stat">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Scans Today</span>
+                            <strong id="todayScansCount">0</strong>
+                        </div>
+                        <div class="progress" style="height: 10px;">
+                            <div class="progress-bar bg-success" 
+                                 id="todayProgress" 
+                                 style="width: 0%"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="stats-grid mt-3">
+                        <div class="stat-item">
+                            <i class="fas fa-check-circle text-success"></i>
+                            <div>
+                                <strong id="validScansCount">0</strong>
+                                <small>Valid</small>
+                            </div>
+                        </div>
+                        <div class="stat-item">
+                            <i class="fas fa-exclamation-circle text-warning"></i>
+                            <div>
+                                <strong id="invalidScansCount">0</strong>
+                                <small>Extra</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Recent Scans -->
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="mb-0">
+                        <i class="fas fa-history me-2"></i> Recent Scans
+                    </h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="recent-scans-list" id="recentScansList">
+                        {% if recent_scans %}
+                            {% for scan in recent_scans %}
+                            <div class="scan-item {% if scan.is_valid %}valid{% else %}invalid{% endif %}">
+                                <div class="scan-indicator"></div>
+                                <div class="scan-details">
+                                    <strong>{{ scan.scanned_identifier }}</strong>
+                                    {% if scan.book %}
+                                    <small class="text-muted">{{ scan.book.title|truncatewords:5 }}</small>
+                                    {% else %}
+                                    <small class="text-warning">Not in catalog</small>
+                                    {% endif %}
+                                </div>
+                                <small class="text-muted">{{ scan.scan_timestamp|date:"H:i" }}</small>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                        <div class="text-center py-4">
+                            <i class="fas fa-inbox text-muted"></i>
+                            <p class="text-muted mb-0">No scans yet</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="card">
+    <div class="card-body text-center py-5">
+        <i class="fas fa-exclamation-triangle text-warning" style="font-size: 64px;"></i>
+        <h3 class="mt-4">No Active Assignment</h3>
+        <p class="text-muted">You don't have an active verification assignment.</p>
+        <a href="{% url 'accounts:dashboard' %}" class="btn btn-primary mt-3">
+            <i class="fas fa-home me-2"></i> Go to Dashboard
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- Excel Upload Modal -->
+<div class="modal fade" id="excelUploadModal" tabindex="-1" aria-labelledby="excelUploadModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="excelUploadModalLabel">
+                    <i class="fas fa-file-excel me-2"></i> Upload Excel File
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>Excel Format:</strong> The file should contain a column with accession numbers. 
+                    The system will automatically detect columns named "accession" or use the first column.
+                    <br><small class="mt-1 d-block">Maximum file size: 10MB</small>
+                </div>
+                <form id="excelUploadForm" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="excelFileInput" class="form-label">Select Excel File</label>
+                        <input type="file" 
+                               class="form-control" 
+                               id="excelFileInput" 
+                               name="excel_file" 
+                               accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+                        <div id="fileInfo" class="mt-2 small text-muted" style="display: none;">
+                            <i class="fas fa-file-excel me-1"></i>
+                            <span id="fileName"></span>
+                            <span id="fileSize" class="ms-2"></span>
+                        </div>
+                    </div>
+                    <div id="uploadProgress" class="progress" style="display: none;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 100%"></div>
+                    </div>
+                    <div id="uploadResult" class="mt-3" style="display: none;"></div>
+                    <div class="mt-2 small text-muted">
+                        <strong>Debug Info:</strong> Click the button to upload. Check browser console (F12) for detailed logs.
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" 
+                        class="btn btn-primary" 
+                        id="uploadExcelBtn">
+                    <i class="fas fa-upload me-2"></i> Upload & Process
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/scanner.css' %}">
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@latest"></script>
+<script src="{% static 'js/scanner.js' %}"></script>
+<script>
+// Session selector functionality
+const sessionSelector = document.getElementById('sessionSelector');
+if (sessionSelector) {
+    sessionSelector.addEventListener('change', function() {
+        const sessionId = this.value;
+        window.location.href = `?session=${sessionId}`;
+    });
+}
+
+// Initialize scanner with CSRF token
+try {
+    const scannerApp = new BookScanner({
+        csrfToken: '{{ csrf_token }}',
+        scanEndpoint: '{% url "verification:scan_book" %}',
+        assignmentId: {% if assignment and assignment.id %}{{ assignment.id }}{% else %}null{% endif %}
+    });
+    console.log('BookScanner initialized successfully');
+} catch (error) {
+    console.error('Error initializing BookScanner:', error);
+}
+
+// Initialize Excel Upload Handler
+console.log('=== INITIALIZING EXCEL UPLOAD FROM TEMPLATE ===');
+const uploadBtn = document.getElementById('uploadExcelBtn');
+const fileInput = document.getElementById('excelFileInput');
+const uploadProgress = document.getElementById('uploadProgress');
+const uploadResult = document.getElementById('uploadResult');
+const excelModal = document.getElementById('excelUploadModal');
+
+console.log('Elements found:', {uploadBtn, fileInput, uploadProgress, uploadResult});
+
+if (uploadBtn && fileInput) {
+    console.log('Attaching click handler to upload button');
+    uploadBtn.addEventListener('click', async function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('=== UPLOAD BUTTON CLICKED (from template) ===' + new Date().toISOString());
+        
+        const file = fileInput.files[0];
+        console.log('Selected file:', file);
+        
+        if (!file) {
+            if (uploadResult) {
+                uploadResult.style.display = 'block';
+                uploadResult.className = 'alert alert-warning';
+                uploadResult.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Please select an Excel file first.';
+            }
+            return;
+        }
+        
+        // Validate file type
+        const fileName = file.name.toLowerCase();
+        console.log('Validating file:', fileName);
+        if (!fileName.endsWith('.xlsx') && !fileName.endsWith('.xls')) {
+            if (uploadResult) {
+                uploadResult.style.display = 'block';
+                uploadResult.className = 'alert alert-danger';
+                uploadResult.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Please select a valid Excel file (.xlsx or .xls)';
+            }
+            return;
+        }
+        
+        console.log('File validation passed, starting upload...');
+        
+        // Show progress
+        if (uploadProgress) {
+            uploadProgress.style.display = 'block';
+        }
+        if (uploadResult) {
+            uploadResult.style.display = 'none';
+        }
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Processing...';
+        
+        const formData = new FormData();
+        formData.append('excel_file', file);
+        
+        // Add session ID
+        const sessionId = {% if assignment and assignment.session.id %}{{ assignment.session.id }}{% else %}null{% endif %};
+        if (sessionId) {
+            formData.append('session_id', sessionId);
+        } else {
+            console.error('Session ID not found');
+            if (uploadResult) {
+                uploadResult.style.display = 'block';
+                uploadResult.className = 'alert alert-danger';
+                uploadResult.innerHTML = '<i class="fas fa-exclamation-triangle me-2"></i>Session ID not found. Please try again.';
+            }
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i class="fas fa-upload me-2"></i> Upload & Process';
+            return;
+        }
+        console.log('FormData created with session_id:', sessionId);
+        
+        // Get CSRF token
+        let csrfToken = document.querySelector('#excelUploadForm [name=csrfmiddlewaretoken]')?.value;
+        if (!csrfToken) csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+        if (!csrfToken) csrfToken = document.querySelector('meta[name=csrf-token]')?.content;
+        if (!csrfToken) {
+            const cookies = document.cookie.split(';');
+            for (let cookie of cookies) {
+                const [name, value] = cookie.trim().split('=');
+                if (name === 'csrftoken') {
+                    csrfToken = value;
+                    break;
+                }
+            }
+        }
+        
+        console.log('CSRF token found:', csrfToken ? 'YES' : 'NO');
+        
+        if (!csrfToken) {
+            console.error('CSRF token not found');
+            if (uploadProgress) uploadProgress.style.display = 'none';
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i class="fas fa-upload me-2"></i> Upload & Process';
+            if (uploadResult) {
+                uploadResult.style.display = 'block';
+                uploadResult.className = 'alert alert-danger';
+                uploadResult.innerHTML = '<h6><i class="fas fa-exclamation-triangle me-2"></i>Security Error</h6><p class="mb-0">CSRF token not found. Please refresh the page.</p>';
+            }
+            return;
+        }
+        
+        const uploadUrl = '{% url "verification:upload_excel" %}';
+        console.log('Sending POST to', uploadUrl);
+        
+        try {
+            const response = await fetch(uploadUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrfToken
+                },
+                body: formData
+            });
+            
+            console.log('Response status:', response.status);
+            
+            if (!response.ok) {
+                const errorText = await response.text();
+                console.error('Server error:', errorText);
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            
+            const data = await response.json();
+            console.log('Response data:', data);
+            
+            // Hide progress
+            if (uploadProgress) uploadProgress.style.display = 'none';
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i class="fas fa-upload me-2"></i> Upload & Process';
+            
+            // Show result
+            if (uploadResult) {
+                uploadResult.style.display = 'block';
+                
+                if (data.success) {
+                    uploadResult.className = 'alert alert-success';
+                    let resultHTML = `
+                        <h6><i class="fas fa-check-circle me-2"></i>Upload Successful!</h6>
+                        <ul class="mb-0">
+                            <li><strong>Total Processed:</strong> ${data.processed}</li>
+                            <li><strong>Successfully Scanned:</strong> ${data.success_count}</li>
+                            <li><strong>Duplicates Skipped:</strong> ${data.duplicate_count}</li>
+                            <li><strong>Errors:</strong> ${data.error_count}</li>
+                        </ul>
+                    `;
+                    
+                    if (data.errors && data.errors.length > 0) {
+                        resultHTML += `
+                            <div class="mt-2">
+                                <strong>Error Details:</strong>
+                                <ul class="small mb-0">
+                                    ${data.errors.map(err => `<li>${err}</li>`).join('')}
+                                </ul>
+                            </div>
+                        `;
+                    }
+                    
+                    uploadResult.innerHTML = resultHTML;
+                    
+                    // Reload after 3 seconds
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 3000);
+                } else {
+                    uploadResult.className = 'alert alert-danger';
+                    uploadResult.innerHTML = `
+                        <h6><i class="fas fa-exclamation-triangle me-2"></i>Upload Failed</h6>
+                        <p class="mb-0">${data.error || 'Unknown error occurred'}</p>
+                    `;
+                }
+            }
+        } catch (error) {
+            console.error('Upload error:', error);
+            if (uploadProgress) uploadProgress.style.display = 'none';
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<i class="fas fa-upload me-2"></i> Upload & Process';
+            if (uploadResult) {
+                uploadResult.style.display = 'block';
+                uploadResult.className = 'alert alert-danger';
+                uploadResult.innerHTML = `
+                    <h6><i class="fas fa-exclamation-triangle me-2"></i>Upload Failed</h6>
+                    <p class="mb-0">Error: ${error.message}</p>
+                    <small class="text-muted d-block mt-2">Check console (F12) for details.</small>
+                `;
+            }
+        }
+    });
+} else {
+    console.error('Upload button or file input not found!', {uploadBtn, fileInput});
+}
+</script>
+{% endblock %}

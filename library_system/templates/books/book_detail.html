@@ -1,0 +1,213 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ book.title }}{% endblock %}
+{% block page_title %}Book Details{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-book me-2"></i> Book Information
+                </h5>
+                {% if user.is_office %}
+                <div class="btn-group btn-group-sm">
+                    <a href="{% url 'books:book_edit' book.pk %}" class="btn btn-light">
+                        <i class="fas fa-edit"></i> Edit
+                    </a>
+                    <a href="{% url 'books:book_delete' book.pk %}" 
+                       class="btn btn-danger"
+                       data-confirm="Are you sure you want to delete this book?">
+                        <i class="fas fa-trash"></i> Delete
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="detail-item">
+                            <label>Accession Number</label>
+                            <div class="detail-value">
+                                <code>{{ book.accession_number }}</code>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-12">
+                        <div class="detail-item">
+                            <label>Title</label>
+                            <div class="detail-value">
+                                <strong>{{ book.title }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-12">
+                        <div class="detail-item">
+                            <label>Authors</label>
+                            <div class="detail-value">{{ book.authors }}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="detail-item">
+                            <label>Publisher</label>
+                            <div class="detail-value">{{ book.publisher|default:"—" }}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="detail-item">
+                            <label>Year of Publication</label>
+                            <div class="detail-value">{{ book.year_of_publication|default:"—" }}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="detail-item">
+                            <label>ISBN</label>
+                            <div class="detail-value">{{ book.isbn|default:"—" }}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="detail-item">
+                            <label>Edition</label>
+                            <div class="detail-value">{{ book.edition|default:"—" }}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4">
+                        <div class="detail-item">
+                            <label>Pages</label>
+                            <div class="detail-value">{{ book.pages|default:"—" }}</div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4">
+                        <div class="detail-item">
+                            <label>Price</label>
+                            <div class="detail-value">
+                                {% if book.price %}
+                                ₹{{ book.price }}
+                                {% else %}
+                                —
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4">
+                        <div class="detail-item">
+                            <label>Location</label>
+                            <div class="detail-value">{{ book.location|default:"—" }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer text-muted">
+                <small>
+                    <i class="fas fa-clock me-1"></i>
+                    Added on {{ book.date_added|date:"M d, Y" }}
+                    {% if book.last_modified %}
+                    | Last updated: {{ book.last_modified|date:"M d, Y H:i" }}
+                    {% endif %}
+                </small>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <!-- Scan History -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <h6 class="mb-0">
+                    <i class="fas fa-history me-2"></i> Scan History
+                </h6>
+            </div>
+            <div class="card-body">
+                {% if scan_history %}
+                <div class="scan-history-list">
+                    {% for scan in scan_history %}
+                    <div class="scan-history-item">
+                        <div class="d-flex justify-content-between">
+                            <strong>{{ scan.faculty.get_full_name }}</strong>
+                            <span class="badge bg-success">Scanned</span>
+                        </div>
+                        <small class="text-muted">
+                            {{ scan.scan_timestamp|date:"M d, Y H:i" }}
+                        </small>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-center text-muted mb-0">
+                    <i class="fas fa-info-circle"></i><br>
+                    Not yet scanned
+                </p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Quick Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0">Quick Actions</h6>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{% url 'books:book_list' %}" class="btn btn-outline-primary">
+                        <i class="fas fa-list me-2"></i> Back to Catalog
+                    </a>
+                    {% if user.is_office %}
+                    <a href="{% url 'books:book_edit' book.pk %}" class="btn btn-outline-secondary">
+                        <i class="fas fa-edit me-2"></i> Edit Book
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.detail-item {
+    margin-bottom: 15px;
+}
+
+.detail-item label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+}
+
+.detail-value {
+    font-size: 16px;
+    color: #111827;
+}
+
+.scan-history-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.scan-history-item {
+    padding: 12px;
+    background: #f9fafb;
+    border-radius: 8px;
+    margin-bottom: 10px;
+}
+
+.scan-history-item:last-child {
+    margin-bottom: 0;
+}
+</style>
+{% endblock %}

@@ -1,0 +1,165 @@
+{% extends "admin/change_form.html" %}
+{% load admin_urls static %}
+
+{% block content %}
+  {{ block.super }}
+  
+  <div style="margin-top: 30px;">
+    <fieldset class="module" style="background-color: #f0f8ff; border: 1px solid #0066cc; padding: 20px; border-radius: 5px;">
+      <h2 style="margin-top: 0; color: #0066cc;">🚀 Quick Auto-Assign Faculty</h2>
+      <p style="margin-bottom: 15px;">Automatically assign the newest active faculty members to this session.</p>
+      
+      <div style="display: flex; gap: 15px; align-items: center;">
+        <label for="num_faculty" style="font-weight: bold; white-space: nowrap;">Number of Faculty:</label>
+        <input 
+          type="number" 
+          id="num_faculty" 
+          value="30" 
+          min="1" 
+          max="100" 
+          style="padding: 8px; border: 1px solid #ccc; border-radius: 4px; width: 100px;"
+        >
+        <button 
+          type="button" 
+          id="quick-assign-btn" 
+          class="button default" 
+          style="padding: 8px 20px; cursor: pointer; background-color: #0066cc; color: white; border: none; border-radius: 4px; font-weight: bold;"
+        >
+          Quick Auto-Assign
+        </button>
+        <span id="assign-status" style="font-weight: bold; display: none; margin-left: 10px;"></span>
+      </div>
+    </fieldset>
+  </div>
+
+  <style>
+    #assign-status { display: none; font-weight: bold; padding: 8px 12px; border-radius: 4px; }
+    #assign-status.success { 
+      color: #155724; 
+      background-color: #d4edda; 
+      border: 1px solid #c3e6cb;
+      display: inline-block;
+    }
+    #assign-status.error { 
+      color: #721c24; 
+      background-color: #f8d7da; 
+      border: 1px solid #f5c6cb;
+      display: inline-block;
+    }
+    #assign-status.loading { 
+      color: #004085; 
+      background-color: #d1ecf1; 
+      border: 1px solid #bee5eb;
+      display: inline-block;
+    }
+    #quick-assign-btn:hover { 
+      background-color: #0052a3 !important; 
+      transform: scale(1.02);
+    }
+    #quick-assign-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const btn = document.getElementById('quick-assign-btn');
+      const numInput = document.getElementById('num_faculty');
+      const statusSpan = document.getElementById('assign-status');
+      
+      if (!btn) {
+        console.error('Quick assign button not found');
+        return;
+      }
+      
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        const numFaculty = numInput.value;
+        
+        if (!numFaculty || numFaculty < 1) {
+          statusSpan.textContent = '❌ Please enter a valid number';
+          statusSpan.className = 'error';
+          return;
+        }
+        
+        // Extract session ID from the URL path
+        // URL format: /admin/verification/verificationsession/6/change/
+        const pathParts = window.location.pathname.split('/').filter(p => p);
+        let sessionId = null;
+        
+        for (let i = 0; i < pathParts.length; i++) {
+          if (pathParts[i] === 'verificationsession' && i + 1 < pathParts.length) {
+            sessionId = pathParts[i + 1];
+            break;
+          }
+        }
+        
+        if (!sessionId || isNaN(sessionId)) {
+          statusSpan.textContent = '❌ Unable to determine session ID from URL: ' + window.location.pathname;
+          statusSpan.className = 'error';
+          console.error('Could not extract session ID from:', window.location.pathname);
+          return;
+        }
+        
+        console.log('Attempting to assign to session:', sessionId, 'with num_faculty:', numFaculty);
+        
+        btn.disabled = true;
+        btn.textContent = 'Assigning...';
+        statusSpan.textContent = '⏳ Processing... please wait';
+        statusSpan.className = 'loading';
+        
+        const formData = new FormData();
+        formData.append('num_faculty', numFaculty);
+        
+        // Get CSRF token from the page
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+        if (csrfToken) {
+          formData.append('csrfmiddlewaretoken', csrfToken);
+        }
+        
+        const url = `/admin/verification/verificationsession/${sessionId}/quick-assign/`;
+        console.log('Posting to:', url);
+        
+        fetch(url, {
+          method: 'POST',
+          body: formData,
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          credentials: 'same-origin'
+        })
+        .then(response => {
+          console.log('Response status:', response.status);
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+          return response.json();
+        })
+        .then(data => {
+          console.log('Response data:', data);
+          if (data.success) {
+            statusSpan.textContent = `✅ ${data.message} (${data.assigned} faculty assigned)`;
+            statusSpan.className = 'success';
+            // Refresh the page after 2 seconds
+            setTimeout(() => window.location.reload(), 2000);
+          } else {
+            statusSpan.textContent = `❌ ${data.error || 'Unknown error'}`;
+            statusSpan.className = 'error';
+            btn.disabled = false;
+            btn.textContent = 'Quick Auto-Assign';
+          }
+        })
+        .catch(error => {
+          console.error('Error:', error);
+          statusSpan.textContent = `❌ Error: ${error.message}`;
+          statusSpan.className = 'error';
+          btn.disabled = false;
+          btn.textContent = 'Quick Auto-Assign';
+        });
+      });
+    });
+  </script>
+{% endblock %}

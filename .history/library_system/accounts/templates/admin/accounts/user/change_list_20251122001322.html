@@ -1,0 +1,10 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools %}
+    {{ block.super }}
+    <div class="object-tools-item">
+        <form action="import-faculty/" method="get" style="display:inline; margin-left:10px;">
+            <button class="button" type="submit">Import Faculty</button>
+        </form>
+    </div>
+{% endblock %}

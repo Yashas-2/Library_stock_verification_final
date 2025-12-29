@@ -1,0 +1,575 @@
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.contrib.auth.decorators import login_required
+from django.views.generic import ListView, DetailView, CreateView, UpdateView, TemplateView
+from django.contrib import messages
+from django.urls import reverse_lazy
+from django.db.models import Count, Q
+from django.http import JsonResponse, HttpResponse
+from django.views.decorators.http import require_POST
+from django.utils import timezone
+from django.conf import settings
+
+from .models import VerificationSession, FacultyAssignment, BookScan
+from books.models import Book
+from reports.models import Report
+from accounts.models import User
+from notifications.models import Notification
+from reports.utils import generate_excel_report
+
+
+class VerificationSessionListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = VerificationSession
+    template_name = 'verification/session_list.html'
+    context_object_name = 'sessions'
+    paginate_by = 20
+    
+    def test_func(self):
+        return self.request.user.is_office or self.request.user.is_admin
+    
+    def get_queryset(self):
+        queryset = VerificationSession.objects.all()
+        
+        # Filter by status
+        status = self.request.GET.get('status', '')
+        if status:
+            queryset = queryset.filter(status=status)
+        
+        return queryset.order_by('-start_date')
+
+
+class VerificationSessionCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
+    model = VerificationSession
+    template_name = 'verification/session_create.html'
+    fields = ['name', 'description', 'start_date']
+    success_url = reverse_lazy('verification:session_list')
+    
+    def test_func(self):
+        return self.request.user.is_office
+    
+    def form_valid(self, form):
+        form.instance.created_by = self.request.user
+        form.instance.status = 'ACTIVE'
+        response = super().form_valid(form)
+        messages.success(self.request, 'Verification session created successfully.')
+        return response
+
+
+class VerificationSessionDetailView(LoginRequiredMixin, DetailView):
+    model = VerificationSession
+    template_name = 'verification/session_detail.html'
+    context_object_name = 'session'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        session = self.object
+        
+        # Get scan statistics
+        context['total_scans'] = BookScan.objects.filter(session=session).count()
+        context['valid_scans'] = BookScan.objects.filter(session=session, is_valid=True).count()
+        context['invalid_scans'] = BookScan.objects.filter(session=session, is_valid=False).count()
+        
+        # Get faculty assignments
+        context['assignments'] = FacultyAssignment.objects.filter(session=session).select_related('faculty')
+        
+        # Get existing reports for this session
+        context['session_reports'] = Report.objects.filter(session=session).order_by('-generated_at')
+        
+        # Calculate progress
+        total_books = Book.objects.filter(is_active=True).count()
+        if total_books > 0:
+            context['progress_percentage'] = round((context['valid_scans'] / total_books) * 100, 2)
+        else:
+            context['progress_percentage'] = 0
+            
+        return context
+
+
+class AssignFacultyView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
+    template_name = 'verification/assign_faculty.html'
+    
+    def test_func(self):
+        return self.request.user.is_office
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        session_pk = self.kwargs.get('session_pk')
+        context['session'] = get_object_or_404(VerificationSession, pk=session_pk)
+        
+        # Get available faculty (ordered by joining date - newest first)
+        context['available_faculty'] = User.objects.filter(
+            role='STAFF',
+            is_active=True
+        ).exclude(
+            assignments__session=context['session'],
+            assignments__is_active=True
+        ).order_by('joining_date')
+        
+        # Get already assigned faculty
+        context['assigned_faculty'] = FacultyAssignment.objects.filter(
+            session=context['session'],
+            is_active=True
+        ).select_related('faculty')
+        
+        return context
+    
+    def post(self, request, *args, **kwargs):
+        session_pk = self.kwargs.get('session_pk')
+        session = get_object_or_404(VerificationSession, pk=session_pk)
+        
+        faculty_ids = request.POST.getlist('faculty_ids[]')
+        
+        if not faculty_ids:
+            messages.error(request, 'Please select at least one faculty member.')
+            return redirect('verification:assign_faculty', session_pk=session_pk)
+        
+        for faculty_id in faculty_ids:
+            faculty = get_object_or_404(User, pk=faculty_id, role='STAFF')
+            
+            if not FacultyAssignment.objects.filter(session=session, faculty=faculty, is_active=True).exists():
+                FacultyAssignment.objects.create(session=session, faculty=faculty, assigned_by=request.user)
+                # Create notification for faculty
+                Notification.objects.create(
+                    recipient=faculty,
+                    message=f'You have been assigned to verification session: {session.name}',
+                    link=f'/verification/scanner/'
+                )
+        
+        messages.success(request, 'Faculty members assigned successfully.')
+        return redirect('verification:session_detail', pk=session_pk)
+
+
+class FacultyAssignmentListView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = FacultyAssignment
+    template_name = 'verification/assignment_list.html'
+    context_object_name = 'assignments'
+    paginate_by = 20
+    
+    def test_func(self):
+        return self.request.user.is_office or self.request.user.is_admin
+    
+    def get_queryset(self):
+        queryset = FacultyAssignment.objects.filter(is_active=True).select_related('session', 'faculty')
+        
+        # Filter by session
+        session_id = self.request.GET.get('session', '')
+        if session_id:
+            queryset = queryset.filter(session_id=session_id)
+        
+        # Filter by faculty
+        faculty_id = self.request.GET.get('faculty', '')
+        if faculty_id:
+            queryset = queryset.filter(faculty_id=faculty_id)
+        
+        return queryset.order_by('-assigned_date')
+
+
+class FacultyAssignmentDetailView(LoginRequiredMixin, UserPassesTestMixin, DetailView):
+    model = FacultyAssignment
+    template_name = 'verification/assignment_detail.html'
+    context_object_name = 'assignment'
+    
+    def test_func(self):
+        return self.request.user.is_office or self.request.user.is_admin
+
+
+class ScannerView(LoginRequiredMixin, UserPassesTestMixin, TemplateView):
+    template_name = 'verification/scanner.html'
+    
+    def test_func(self):
+        return self.request.user.role == 'STAFF'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        
+        # Get session from query parameter
+        session_id = self.request.GET.get('session')
+        if session_id:
+            try:
+                session = VerificationSession.objects.get(pk=session_id, status='ACTIVE')
+                # Check if user is assigned to this session
+                if FacultyAssignment.objects.filter(
+                    session=session,
+                    faculty=self.request.user,
+                    is_active=True
+                ).exists():
+                    context['selected_session'] = session
+            except VerificationSession.DoesNotExist:
+                pass
+        
+        # Get active assignments for this faculty member
+        context['active_assignments'] = FacultyAssignment.objects.filter(
+            faculty=self.request.user,
+            is_active=True
+        ).select_related('session')
+        
+        return context
+
+
+@login_required
+def scan_book(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Invalid request method'})
+    
+    if request.user.role != 'STAFF':
+        return JsonResponse({'success': False, 'error': 'Unauthorized'})
+    
+    try:
+        scanned_id = request.POST.get('identifier', '').strip()
+        session_id = request.POST.get('session_id')
+        method = request.POST.get('method', 'MANUAL')
+        
+        if not scanned_id:
+            return JsonResponse({'success': False, 'error': 'No identifier provided'})
+        
+        if not session_id:
+            return JsonResponse({'success': False, 'error': 'No session selected'})
+        
+        # Get session and assignment
+        session = get_object_or_404(VerificationSession, pk=session_id, status='ACTIVE')
+        assignment = get_object_or_404(FacultyAssignment, session=session, faculty=request.user, is_active=True)
+        
+        # Create book scan record
+        scan = BookScan.objects.create(
+            session=session,
+            assignment=assignment,
+            faculty=request.user,
+            scanned_identifier=scanned_id,
+            scan_method=method
+        )
+        
+        # Return scan details
+        return JsonResponse({
+            'success': True,
+            'scan_id': scan.id,
+            'identifier': scan.scanned_identifier,
+            'is_valid': scan.is_valid,
+            'title': scan.book.title if scan.book else '',
+            'authors': scan.book.authors if scan.book else '',
+            'message': 'Valid book' if scan.is_valid else 'Not found in catalog'
+        })
+        
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': str(e)})
+
+
+@login_required
+def upload_excel_scan(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Invalid request method'})
+    
+    if request.user.role != 'STAFF':
+        return JsonResponse({'success': False, 'error': 'Unauthorized'})
+    
+    try:
+        excel_file = request.FILES.get('excel_file')
+        session_id = request.POST.get('session_id')
+        
+        if not excel_file:
+            return JsonResponse({'success': False, 'error': 'No file provided'})
+        
+        if not session_id:
+            return JsonResponse({'success': False, 'error': 'No session selected'})
+        
+        # Get session and assignment
+        session = get_object_or_404(VerificationSession, pk=session_id, status='ACTIVE')
+        assignment = get_object_or_404(FacultyAssignment, session=session, faculty=request.user, is_active=True)
+        
+        # Process Excel file
+        import pandas as pd
+        df = pd.read_excel(excel_file)
+        
+        processed = 0
+        success_count = 0
+        duplicate_count = 0
+        error_count = 0
+        errors = []
+        
+        for index, row in df.iterrows():
+            try:
+                scanned_id = str(row[0]).strip()  # First column should be accession number
+                
+                if not scanned_id:
+                    continue
+                
+                # Check for duplicates
+                if BookScan.objects.filter(
+                    session=session,
+                    scanned_identifier=scanned_id
+                ).exists():
+                    duplicate_count += 1
+                    continue
+                
+                # Create book scan record
+                scan = BookScan.objects.create(
+                    session=session,
+                    assignment=assignment,
+                    faculty=request.user,
+                    scanned_identifier=scanned_id,
+                    scan_method='EXCEL_UPLOAD'
+                )
+                
+                processed += 1
+                if scan.is_valid:
+                    success_count += 1
+                else:
+                    error_count += 1
+                    
+            except Exception as e:
+                error_count += 1
+                errors.append(f"Row {index + 1}: {str(e)}")
+        
+        return JsonResponse({
+            'success': True,
+            'processed': processed,
+            'success_count': success_count,
+            'duplicate_count': duplicate_count,
+            'error_count': error_count,
+            'errors': errors[:10]  # Limit to first 10 errors
+        })
+        
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': str(e)})
+
+
+class ScanLogView(LoginRequiredMixin, UserPassesTestMixin, ListView):
+    model = BookScan
+    template_name = 'verification/scan_log.html'
+    context_object_name = 'scans'
+    paginate_by = 50
+    
+    def test_func(self):
+        return self.request.user.is_office or self.request.user.is_admin or self.request.user.role == 'STAFF'
+    
+    def get_queryset(self):
+        queryset = BookScan.objects.all().select_related('session', 'assignment', 'faculty', 'book')
+        
+        # Filter by session
+        session_id = self.request.GET.get('session', '')
+        if session_id:
+            queryset = queryset.filter(session_id=session_id)
+        
+        # Filter by faculty
+        faculty_id = self.request.GET.get('faculty', '')
+        if faculty_id:
+            queryset = queryset.filter(faculty_id=faculty_id)
+        
+        # Filter by validity
+        validity = self.request.GET.get('validity', '')
+        if validity == 'valid':
+            queryset = queryset.filter(is_valid=True)
+        elif validity == 'invalid':
+            queryset = queryset.filter(is_valid=False)
+        
+        return queryset.order_by('-scan_timestamp')
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # Get sessions and faculty for filters
+        context['sessions'] = VerificationSession.objects.all().order_by('-start_date')
+        context['faculty'] = User.objects.filter(role='STAFF').order_by('username')
+        return context
+
+
+@login_required
+@require_POST
+def delete_scan(request, pk):
+    if request.user.role != 'STAFF' and not request.user.is_office:
+        return JsonResponse({'success': False, 'error': 'Unauthorized'})
+    
+    try:
+        scan = get_object_or_404(BookScan, pk=pk)
+        
+        # Check permissions
+        if request.user.role == 'STAFF' and scan.faculty != request.user:
+            return JsonResponse({'success': False, 'error': 'Cannot delete scans created by other faculty'})
+        
+        scan.delete()
+        return JsonResponse({'success': True})
+        
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': str(e)})
+
+
+class VerificationAnalysisView(LoginRequiredMixin, TemplateView):
+    template_name = 'verification/analysis.html'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        session_pk = self.kwargs.get('session_pk')
+        session = get_object_or_404(VerificationSession, pk=session_pk)
+        context['session'] = session
+        
+        # Get all books in catalog
+        all_books = set(Book.objects.filter(is_active=True).values_list('accession_number', flat=True))
+        
+        # Get scanned books
+        scanned_books = set(BookScan.objects.filter(
+            session=session,
+            is_valid=True
+        ).values_list('book__accession_number', flat=True))
+        
+        # Get extra books (scanned but not in catalog)
+        extra_books = BookScan.objects.filter(
+            session=session,
+            is_valid=False
+        ).values_list('scanned_identifier', flat=True).distinct()
+        
+        # Calculate missing books
+        missing_books = all_books - scanned_books
+        
+        # Statistics
+        context['total_books_in_catalog'] = len(all_books)
+        context['total_scanned'] = len(scanned_books)
+        context['total_missing'] = len(missing_books)
+        context['total_extra'] = len(extra_books)
+        
+        # Percentages
+        if context['total_books_in_catalog'] > 0:
+            context['scanned_percentage'] = round(
+                (context['total_scanned'] / context['total_books_in_catalog']) * 100,
+                2
+            )
+            context['missing_percentage'] = round(
+                (context['total_missing'] / context['total_books_in_catalog']) * 100,
+                2
+            )
+        else:
+            context['scanned_percentage'] = 0
+            context['missing_percentage'] = 0
+        
+        # Faculty-wise statistics
+        context['faculty_stats'] = []
+        assignments = FacultyAssignment.objects.filter(session=session)
+        for assignment in assignments:
+            stats = {
+                'faculty': assignment.faculty,
+                'scanned_count': assignment.scans.count(),
+                'valid_count': assignment.scans.filter(is_valid=True).count(),
+                'invalid_count': assignment.scans.filter(is_valid=False).count(),
+                'progress_percentage': assignment.progress_percentage
+            }
+            context['faculty_stats'].append(stats)
+        
+        return context
+
+
+class MissingBooksView(LoginRequiredMixin, TemplateView):
+    template_name = 'verification/missing_books.html'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        session_pk = self.kwargs.get('session_pk')
+        session = get_object_or_404(VerificationSession, pk=session_pk)
+        context['session'] = session
+        
+        # Get all books in catalog
+        all_books = Book.objects.filter(is_active=True)
+        
+        # Get scanned book IDs
+        scanned_identifiers = set(BookScan.objects.filter(
+            session=session,
+            is_valid=True
+        ).values_list('book__accession_number', flat=True))
+        
+        # Filter missing books
+        context['missing_books'] = all_books.exclude(
+            accession_number__in=scanned_identifiers
+        ).order_by('accession_number')
+        
+        context['total_extra'] = context['extra_books'].count()
+        
+        return context
+
+
+@login_required
+def delete_session(request, pk):
+    """
+    Delete a verification session (office users only).
+    Cascades to delete related FacultyAssignment and BookScan records.
+    """
+    session = get_object_or_404(VerificationSession, pk=pk)
+    
+    # Access control: only office users can delete sessions
+    if not request.user.is_office:
+        messages.error(request, 'You do not have permission to delete sessions.')
+        return redirect('verification:session_detail', pk=pk)
+    
+    # Store session name for the success message
+    session_name = session.name
+    
+    # Delete related data (cascading):
+    # - FacultyAssignment.objects.filter(session=session) will be deleted
+    # - BookScan.objects.filter(session=session) will be deleted
+    # - Report.objects.filter(session=session) will be deleted
+    session.delete()
+    
+    messages.success(request, f'Session "{session_name}" and all its related data (assignments, scans, reports) have been deleted successfully.')
+    return redirect('verification:session_list')
+
+class DownloadMissingBooksView(LoginRequiredMixin, TemplateView):
+    def get(self, request, *args, **kwargs):
+        session_pk = self.kwargs.get('session_pk')
+        session = get_object_or_404(VerificationSession, pk=session_pk)
+        
+        # Get all books in catalog
+        all_books = Book.objects.filter(is_active=True)
+        
+        # Get scanned book IDs
+        scanned_identifiers = set(BookScan.objects.filter(
+            session=session,
+            is_valid=True
+        ).values_list('book__accession_number', flat=True))
+        
+        # Filter missing books
+        missing_books = all_books.exclude(
+            accession_number__in=scanned_identifiers
+        ).order_by('accession_number')
+        
+        # Prepare data for Excel
+        data = {
+            'Accession Number': [book.accession_number for book in missing_books],
+            'Title': [book.title for book in missing_books],
+            'Authors': [book.authors for book in missing_books],
+            'Publisher': [book.publisher for book in missing_books],
+            'Year': [book.year_of_publication for book in missing_books],
+        }
+        
+        # Generate Excel report
+        report_bytes = generate_excel_report(
+            data=data,
+            title=f"Missing Books Report - {session.name}",
+            meta={
+                "Generated By": request.user.get_full_name(),
+                "Generation Date": timezone.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "Total Missing Books": missing_books.count()
+            }
+        )
+        
+        # Return response
+        response = HttpResponse(
+            report_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        response['Content-Disposition'] = f'attachment; filename="missing_books_{session.name}.xlsx"'
+        return response
+
+
+class ExtraBooksView(LoginRequiredMixin, TemplateView):
+    template_name = 'verification/extra_books.html'
+    
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        session_pk = self.kwargs.get('session_pk')
+        session = get_object_or_404(VerificationSession, pk=session_pk)
+        context['session'] = session
+        
+        # Get extra books (scanned but not in catalog)
+        context['extra_books'] = BookScan.objects.filter(
+            session=session,
+            is_valid=False
+        ).order_by('-scan_timestamp')
+        
+        context['total_extra'] = context['extra_books'].count()
+        
+        return context

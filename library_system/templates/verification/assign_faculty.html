@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+
+{% block title %}Assign Faculty - {{ session.name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">Assign Faculty to {{ session.name }}</h1>
+        <a href="{% url 'verification:session_detail' session.id %}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Back to Session
+        </a>
+    </div>
+
+    <div class="row">
+        <!-- Auto-Assignment Card -->
+        <div class="col-lg-4 mb-4">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Quick Auto-Assign</h6>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">Automatically assign newest active verifiers to this session.</p>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="auto_assign" value="true">
+                        <div class="form-group">
+                            <label for="assign_count">Number of Faculty:</label>
+                            <input type="number" class="form-control" id="assign_count" name="assign_count" value="30" min="1" max="100">
+                            <small class="form-text text-muted">Maximum faculty to auto-assign (newest first)</small>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fas fa-magic"></i> Auto-Assign
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Manual Assignment Card -->
+        <div class="col-lg-8 mb-4">
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Manual Assignment</h6>
+                </div>
+                <div class="card-body">
+                    {% if available_faculty %}
+                    <form method="post" id="assignForm">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <input type="text" id="searchFaculty" class="form-control" placeholder="Search faculty by name, department, or employee ID...">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="selectAll">Select All</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="deselectAll">Deselect All</button>
+                        </div>
+
+                        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                            <table class="table table-hover">
+                                <thead class="thead-light" style="position: sticky; top: 0; z-index: 1;">
+                                    <tr>
+                                        <th width="50">
+                                            <input type="checkbox" id="selectAllCheckbox">
+                                        </th>
+                                        <th>Name</th>
+                                        <th>Employee ID</th>
+                                        <th>Department</th>
+                                        <th>Joining Date</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="facultyTableBody">
+                                    {% for faculty in available_faculty %}
+                                    <tr class="faculty-row" data-name="{{ faculty.get_full_name|lower }}" data-dept="{{ faculty.department|lower }}" data-empid="{{ faculty.employee_id|lower }}">
+                                        <td>
+                                            <input type="checkbox" class="faculty-checkbox" name="faculty_ids[]" value="{{ faculty.id }}">
+                                        </td>
+                                        <td>{{ faculty.get_full_name }}</td>
+                                        <td>{{ faculty.employee_id }}</td>
+                                        <td>{{ faculty.department|default:"N/A" }}</td>
+                                        <td>{{ faculty.joining_date|date:"Y-m-d" }}</td>
+                                        <td>
+                                            {% if faculty.is_active_verifier %}
+                                                <span class="badge bg-success">Active Verifier</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary">Inactive</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="mt-3">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-check"></i> Assign Selected Faculty
+                            </button>
+                            <span id="selectedCount" class="ml-3 text-muted">0 selected</span>
+                        </div>
+                    </form>
+                    {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-users-slash text-muted" style="font-size: 48px;"></i>
+                        <p class="mt-3 text-muted">No available faculty to assign. All active faculty are already assigned to this session.</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Currently Assigned Faculty -->
+    {% if assigned_faculty %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-success">Currently Assigned Faculty ({{ assigned_faculty.count }})</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Employee ID</th>
+                            <th>Department</th>
+                            <th>Assigned Date</th>
+                            <th>Assigned By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for assignment in assigned_faculty %}
+                        <tr>
+                            <td>{{ assignment.faculty.get_full_name }}</td>
+                            <td>{{ assignment.faculty.employee_id }}</td>
+                            <td>{{ assignment.faculty.department|default:"N/A" }}</td>
+                            <td>{{ assignment.assigned_date|date:"Y-m-d H:i" }}</td>
+                            <td>{{ assignment.assigned_by.get_full_name }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('searchFaculty');
+    const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+    const selectAllBtn = document.getElementById('selectAll');
+    const deselectAllBtn = document.getElementById('deselectAll');
+    const facultyCheckboxes = document.querySelectorAll('.faculty-checkbox');
+    const selectedCountSpan = document.getElementById('selectedCount');
+    const facultyRows = document.querySelectorAll('.faculty-row');
+
+    // Search functionality
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            const searchTerm = this.value.toLowerCase();
+            facultyRows.forEach(row => {
+                const name = row.dataset.name;
+                const dept = row.dataset.dept;
+                const empid = row.dataset.empid;
+                
+                if (name.includes(searchTerm) || dept.includes(searchTerm) || empid.includes(searchTerm)) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        });
+    }
+
+    // Update selected count
+    function updateSelectedCount() {
+        const count = document.querySelectorAll('.faculty-checkbox:checked').length;
+        selectedCountSpan.textContent = `${count} selected`;
+    }
+
+    // Select all checkbox
+    if (selectAllCheckbox) {
+        selectAllCheckbox.addEventListener('change', function() {
+            const visibleCheckboxes = Array.from(facultyCheckboxes).filter(cb => {
+                return cb.closest('tr').style.display !== 'none';
+            });
+            visibleCheckboxes.forEach(cb => cb.checked = this.checked);
+            updateSelectedCount();
+        });
+    }
+
+    // Select/Deselect all buttons
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', function() {
+            facultyCheckboxes.forEach(cb => cb.checked = true);
+            if (selectAllCheckbox) selectAllCheckbox.checked = true;
+            updateSelectedCount();
+        });
+    }
+
+    if (deselectAllBtn) {
+        deselectAllBtn.addEventListener('click', function() {
+            facultyCheckboxes.forEach(cb => cb.checked = false);
+            if (selectAllCheckbox) selectAllCheckbox.checked = false;
+            updateSelectedCount();
+        });
+    }
+
+    // Update count on checkbox change
+    facultyCheckboxes.forEach(cb => {
+        cb.addEventListener('change', updateSelectedCount);
+    });
+
+    // Initial count
+    updateSelectedCount();
+});
+</script>
+{% endblock %}

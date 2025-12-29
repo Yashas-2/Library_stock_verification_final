@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Extra Books - {{ session.name }}{% endblock %}
+{% block page_title %}Extra Books Report{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">{{ session.name }} - Extra Books</h1>
+        <a href="{% url 'verification:analysis' session.id %}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Back to Analysis
+        </a>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Extra Books (Not in Catalog)</h6>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                These books were scanned but are not found in the master catalog. They may be new acquisitions or scanning errors.
+            </p>
+            
+            {% if extra_books %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover" id="dataTable" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>Scanned Identifier</th>
+                            <th>Scanned By</th>
+                            <th>Scan Date</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for scan in extra_books %}
+                        <tr>
+                            <td>{{ scan.scanned_identifier }}</td>
+                            <td>{{ scan.faculty.get_full_name }}</td>
+                            <td>{{ scan.scan_timestamp|date:"Y-m-d H:i:s" }}</td>
+                            <td>{{ scan.notes|default:"Not found in master catalog" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="mt-3">
+                <p class="text-muted">
+                    <strong>Total Extra Books:</strong> {{ total_extra }}
+                </p>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-check-circle text-success" style="font-size: 48px;"></i>
+                <h4 class="mt-3">No Extra Books!</h4>
+                <p class="text-muted">All scanned books are present in the master catalog.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize DataTables if available
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof $ !== 'undefined' && $.fn.DataTable) {
+        $('#dataTable').DataTable({
+            "pageLength": 25,
+            "ordering": true,
+            "info": true,
+            "autoWidth": false,
+            "order": [[2, "desc"]] // Sort by scan date descending
+        });
+    }
+});
+</script>
+{% endblock %}

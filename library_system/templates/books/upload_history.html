@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+
+{% block title %}Book Upload History{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h1 class="h3 mb-4 text-gray-800">Book Upload History</h1>
+
+    {% if latest_upload_results %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Latest Upload Results ({{ latest_upload_results.timestamp }})</h6>
+        </div>
+        <div class="card-body">
+            <p><strong>Upload ID:</strong> {{ latest_upload_results.upload_id }}</p>
+            <p><strong>Total Records:</strong> {{ latest_upload_results.total_records }}</p>
+            <p><strong>Successful Imports:</strong> <span class="text-success">{{ latest_upload_results.successful_imports }}</span></p>
+            <p><strong>Failed Imports:</strong> <span class="text-danger">{{ latest_upload_results.failed_imports }}</span></p>
+            {% if latest_upload_results.errors %}
+            <p><strong>Errors:</strong></p>
+            <ul>
+                {% for error in latest_upload_results.errors %}
+                <li class="text-danger">{{ error }}</li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-success">All records imported successfully.</p>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Upload History</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>Upload ID</th>
+                            <th>File Name</th>
+                            <th>Uploaded By</th>
+                            <th>Upload Date</th>
+                            <th>Total Records</th>
+                            <th>Successful Imports</th>
+                            <th>Failed Imports</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for upload in uploads %}
+                        <tr>
+                            <td>{{ upload.id }}</td>
+                            <td>{{ upload.file.name|cut:"books/" }}</td>
+                            <td>{{ upload.uploaded_by.username }}</td>
+                            <td>{{ upload.uploaded_at|date:"Y-m-d H:i" }}</td>
+                            <td>{{ upload.total_records }}</td>
+                            <td><span class="text-success">{{ upload.successful_imports }}</span></td>
+                            <td><span class="text-danger">{{ upload.failed_imports }}</span></td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7">No upload history available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if is_paginated %}
+            <nav aria-label="Page navigation example">
+                <ul class="pagination justify-content-center">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+                    {% endif %}
+                    <li class="page-item active"><a class="page-link" href="#">{{ page_obj.number }}</a></li>
+                    {% if page_obj.has_next %}
+                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

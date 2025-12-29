@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Profile - {{ user.get_full_name }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-md-8 offset-md-2">
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0">User Profile</h3>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Full Name:</div>
+                        <div class="col-sm-8">{{ user.get_full_name }}</div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Username:</div>
+                        <div class="col-sm-8">{{ user.username }}</div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Email:</div>
+                        <div class="col-sm-8">{{ user.email }}</div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Role:</div>
+                        <div class="col-sm-8">{{ user.get_role_display }}</div>
+                    </div>
+                    {% if user.employee_id %}
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Employee ID:</div>
+                        <div class="col-sm-8">{{ user.employee_id }}</div>
+                    </div>
+                    {% endif %}
+                    {% if user.department %}
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Department:</div>
+                        <div class="col-sm-8">{{ user.department }}</div>
+                    </div>
+                    {% endif %}
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Joining Date:</div>
+                        <div class="col-sm-8">{{ user.joining_date|date:"M d, Y" }}</div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-sm-4 text-muted">Total Scans:</div>
+                        <div class="col-sm-8">{{ total_scans }}</div>
+                    </div>
+
+                    <h4 class="mt-4">Assignments</h4>
+                    {% if assignments %}
+                    <ul class="list-group mb-3">
+                        {% for assignment in assignments %}
+                        <li class="list-group-item">
+                            Session: {{ assignment.session.name }} ({{ assignment.session.status }}) - Progress: {{ assignment.progress_percentage }}%
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p>No assignments found.</p>
+                    {% endif %}
+
+                    <h4 class="mt-4">Invitations</h4>
+                    {% if invitations %}
+                    <ul class="list-group">
+                        {% for invitation in invitations %}
+                        <li class="list-group-item">
+                            Invited by: {{ invitation.invited_by.get_full_name }} - Status: {{ invitation.get_status_display }}
+                            {% if invitation.notes %}<br><small class="text-muted">Notes: {{ invitation.notes }}</small>{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p>No invitations found.</p>
+                    {% endif %}
+
+                    <div class="mt-4 text-center">
+                        <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-secondary me-2">Change Password</a>
+                        <a href="{% url 'accounts:profile_edit' %}" class="btn btn-primary">Edit Profile</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

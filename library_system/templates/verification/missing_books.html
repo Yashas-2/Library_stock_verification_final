@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Missing Books - {{ session.name }}{% endblock %}
+{% block page_title %}Missing Books Report{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">{{ session.name }} - Missing Books</h1>
+        <div>
+            <a href="{% url 'verification:analysis' session.id %}" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Analysis
+            </a>
+            <a href="{% url 'verification:download_missing' session.id %}" class="btn btn-primary">
+                <i class="fas fa-download"></i> Download Excel
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Missing Books (Not Scanned)</h6>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                These books are in the master catalog but were not scanned during the verification process.
+            </p>
+            
+            {% if missing_books %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover" id="dataTable" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>Accession No</th>
+                            <th>Title</th>
+                            <th>Authors</th>
+                            <th>Publisher</th>
+                            <th>Year</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for book in missing_books %}
+                        <tr>
+                            <td>{{ book.accession_number }}</td>
+                            <td>{{ book.title }}</td>
+                            <td>{{ book.authors }}</td>
+                            <td>{{ book.publisher }}</td>
+                            <td>{{ book.year_of_publication }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="mt-3">
+                <p class="text-muted">
+                    <strong>Total Missing Books:</strong> {{ total_missing }}
+                </p>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="fas fa-check-circle text-success" style="font-size: 48px;"></i>
+                <h4 class="mt-3">No Missing Books!</h4>
+                <p class="text-muted">All books in the catalog have been successfully scanned.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize DataTables if available
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof $ !== 'undefined' && $.fn.DataTable) {
+        $('#dataTable').DataTable({
+            "pageLength": 25,
+            "ordering": true,
+            "info": true,
+            "autoWidth": false
+        });
+    }
+});
+</script>
+{% endblock %}

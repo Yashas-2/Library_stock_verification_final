@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <h1>Import Faculty from Excel</h1>
+  <p>Upload an Excel file (XLSX). First row should be headers like: <code>employee_id</code>, <code>first_name</code>, <code>last_name</code>, <code>email</code>, <code>department</code>, <code>phone</code>, <code>joining_date</code>.</p>
+  <p><strong>Note:</strong> For each created faculty user the <em>username</em> is generated from their name (first+last). The <em>password</em> will be set to the joining date formatted as <code>YYYYMMDD</code> when a joining date is provided.</p>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <p>
+      <label for="id_excel_file">Excel file:</label>
+      <input type="file" name="excel_file" id="id_excel_file" accept=".xlsx,.xls">
+    </p>
+    <p>
+      <button class="default" type="submit">Upload and Import</button>
+      <a href="{{ site_url }}" class="button">Back</a>
+    </p>
+  </form>
+{% endblock %}
